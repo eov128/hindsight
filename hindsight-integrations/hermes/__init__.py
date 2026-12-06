@@ -60,6 +60,7 @@ from .settings import (
     _DEFAULT_IDLE_TIMEOUT,
     _DEFAULT_LOCAL_URL,
     _DEFAULT_OBSERVATION_SCOPES,
+    _DEFAULT_RETAIN_LINEAGE_TAGS,
     _DEFAULT_RETAIN_SOURCE,
     _DEFAULT_RETAIN_STRATEGY,
     _DEFAULT_TIMEOUT,
@@ -766,6 +767,7 @@ class HindsightMemoryProvider(MemoryProvider):
         self._bank_id, self._budget, self._bank_id_template = "hermes", "mid", ""
         self._reflect_budget = "mid"
         self._mirror_to_own_bank = False
+        self._retain_lineage_tags = True
         self._static_bank_id = "hermes"
         self._project, self._bank_source = "", "bank_id"
         self._chat_route = ResolvedConfig({}, "")
@@ -1016,6 +1018,11 @@ class HindsightMemoryProvider(MemoryProvider):
                 "key": "observation_scopes",
                 "description": "How observations are scoped during consolidation: 'shared' (default — one scope for the bank, so observations merge across sessions; the session:/parent: tags stay on the facts), 'combined' (one scope per exact tag set, i.e. per session), 'per_tag' (one isolated observation per tag), 'all_combinations' (every tag subset — expensive), or a JSON list of tag-lists for explicit custom scopes.",
                 "default": _DEFAULT_OBSERVATION_SCOPES,
+            },
+            {
+                "key": "retain_lineage_tags",
+                "description": "Tag retained facts with the volatile session:/parent: lineage (default true). Turn it off when consolidation should merge the same fact across sessions: candidate pooling matches on the fact's tags, so a per-session tag makes every session its own merge universe. Provenance stays in metadata.session_id either way.",
+                "default": _DEFAULT_RETAIN_LINEAGE_TAGS,
             },
             {
                 "key": "retain_source",
@@ -1879,6 +1886,14 @@ class HindsightMemoryProvider(MemoryProvider):
         self._observation_scopes = _normalize_observation_scopes(
             _cfg_or_env("observation_scopes", "HINDSIGHT_RETAIN_OBSERVATION_SCOPES", _DEFAULT_OBSERVATION_SCOPES)
         )
+        _lineage_raw = _cfg_or_env(
+            "retain_lineage_tags", "HINDSIGHT_RETAIN_LINEAGE_TAGS", _DEFAULT_RETAIN_LINEAGE_TAGS
+        )
+        self._retain_lineage_tags = (
+            _lineage_raw
+            if isinstance(_lineage_raw, bool)
+            else str(_lineage_raw).strip().lower() in {"1", "true", "yes", "on"}
+        )
         self._retain_source = str(
             _cfg_or_env("retain_source", "HINDSIGHT_RETAIN_SOURCE", _DEFAULT_RETAIN_SOURCE)
         ).strip()
@@ -2410,7 +2425,11 @@ class HindsightMemoryProvider(MemoryProvider):
         # A session named as its own parent (in-place compaction) is no lineage; tagging it
         # would flip the document's tag set and re-consolidate it from scratch.
         parent = self._parent_session_id if self._parent_session_id != self._session_id else ""
-        lineage = (("session", self._session_id), ("parent", parent))
+        # With ``retain_lineage_tags: false`` the facts carry no lineage tag, so consolidation can
+        # pool the same fact across sessions (see settings._DEFAULT_RETAIN_LINEAGE_TAGS).
+        lineage = (
+            (("session", self._session_id), ("parent", parent)) if self._retain_lineage_tags else ()
+        )
         bank_ids = list(self._write_bank_ids)
         return _PendingRetain(
             item=self._build_retain_kwargs(

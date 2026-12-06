@@ -58,6 +58,19 @@ CONFIG_SCHEMA = ProviderConfigSchema(
             description="When scoped to a workspace/project bank, ALSO write to this bank_id. Off = single-bank behavior.",
         ),
         ProviderField(
+            key="retain_lineage_tags",
+            label="Tag retain lineage",
+            kind=KIND_BOOL,
+            default=True,
+            inline=True,
+            description=(
+                "Tag retained facts with session:/parent: lineage. Turn it off so consolidation can "
+                "merge the same fact across sessions: candidate pooling matches on the fact's tags, "
+                "so a per-session tag makes every session its own merge universe. Provenance stays "
+                "in metadata.session_id either way."
+            ),
+        ),
+        ProviderField(
             key="additional_banks",
             label="Additional banks",
             kind=KIND_TEXT,

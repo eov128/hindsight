@@ -36,6 +36,13 @@ _DEFAULT_RETAIN_STRATEGY = ""
 # ``combined`` default (one scope per exact tag set) would keep observations per session.
 # ``shared`` merges them across sessions; the lineage tags stay on the facts.
 _DEFAULT_OBSERVATION_SCOPES = "shared"
+# Consolidation candidate pooling matches an existing observation against the *fact's* tags
+# (``all_strict``), while ``observation_scopes`` only decides where the new observation is
+# written. A per-session lineage tag on the facts therefore keeps every session its own merge
+# universe: the same fact restated in two sessions can never fold together, even with
+# ``observation_scopes: shared``. Off => the lineage stays in ``metadata.session_id`` (provenance
+# is unchanged) and the facts carry only caller-supplied tags. Default True = current behaviour.
+_DEFAULT_RETAIN_LINEAGE_TAGS = True
 # Hindsight brand mark (eye ringed by graph nodes) for the recall/retain indicators.
 _HINDSIGHT_GLYPH = "💭"
 # Hindsight 0.5.0 added ``update_mode='append'``; older APIs would silently
